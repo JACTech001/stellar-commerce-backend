@@ -46,7 +46,7 @@ type HorizonOperation = {
 
 function normalizedAmount(value: string): string {
   const [whole, fraction = ""] = value.split(".");
-  return whole.replace(/^0+(?=\\d)/, "") + (fraction.replace(/0+$/, "") ? "." + fraction.replace(/0+$/, "") : "");
+  return whole.replace(/^0+(?=\d)/, "") + (fraction.replace(/0+$/, "") ? "." + fraction.replace(/0+$/, "") : "");
 }
 
 function publicLink(row: PaymentLinkRow) {
@@ -129,7 +129,7 @@ export class PaymentLinksController {
       throw new GoneException("Payment link has expired");
     }
 
-    const horizon = (process.env.HORIZON_URL ?? (link.network === "testnet" ? "https://horizon-testnet.stellar.org" : "https://horizon.stellar.org")).replace(/\\/$/, "");
+    const horizon = (process.env.HORIZON_URL ?? (link.network === "testnet" ? "https://horizon-testnet.stellar.org" : "https://horizon.stellar.org")).replace(/\/$/, "");
     let transaction: { successful?: boolean };
     let operations: HorizonOperation[];
     try {
