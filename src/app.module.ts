@@ -5,7 +5,7 @@ import { PaymentLinksController } from "./payment-links/payment-links.controller
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [HealthController],
+  controllers: [HealthController, PaymentLinksController],
   providers: [],
 })
 export class AppModule {}
