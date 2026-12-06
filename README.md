@@ -1,2 +1,3 @@
-# stellar-commerce-backend
-Backend API and services for Stellar Commerce, handling payment verification, transaction processing, merchant management, escrow integration and webhooks.
+# Stellar Commerce Backend
+
+NestJS API and service layer for Stellar Commerce Infrastructure, including payment verification, merchant services, and Stellar integrations.
