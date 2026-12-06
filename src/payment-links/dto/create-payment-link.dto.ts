@@ -2,7 +2,7 @@ import { IsISO8601, IsOptional, IsString, Matches, MaxLength } from "class-valid
 
 export class CreatePaymentLinkDto {
   @IsString()
-  @Matches(/^(0|[1-9]\\d{0,22})(\\.\\d{1,7})?$/, { message: "amount must be a positive decimal string with up to 7 fractional digits" })
+  @Matches(/^(0|[1-9]\d{0,22})(\.\d{1,7})?$/, { message: "amount must be a positive decimal string with up to 7 fractional digits" })
   amount!: string;
 
   @IsString()
