@@ -97,8 +97,8 @@ export class PaymentLinksController {
       INSERT INTO payment_links (amount, asset_code, asset_issuer, merchant_address, description, network, expires_at)
       VALUES (${amount}, ${dto.assetCode}, ${dto.assetIssuer ?? null}, ${dto.merchantAddress}, ${dto.description ?? null}, ${network}, ${dto.expiresAt ? new Date(dto.expiresAt) : null})
       RETURNING *
-    `;
-    return { paymentLink: publicLink(rows[0] as PaymentLinkRow) };
+    ` as unknown as PaymentLinkRow[];
+    return { paymentLink: publicLink(rows[0]) };
   }
 
   @Get(":id")
@@ -108,17 +108,17 @@ export class PaymentLinksController {
       UPDATE payment_links SET status = 'EXPIRED', updated_at = NOW()
       WHERE id = ${id}::uuid AND status = 'PENDING' AND expires_at IS NOT NULL AND expires_at <= NOW()
     `;
-    const rows = await this.database.sqlClient`SELECT * FROM payment_links WHERE id = ${id}::uuid LIMIT 1`;
+    const rows = await this.database.sqlClient`SELECT * FROM payment_links WHERE id = ${id}::uuid LIMIT 1` as unknown as PaymentLinkRow[];
     if (!rows.length) throw new NotFoundException("Payment link not found");
-    return { paymentLink: publicLink(rows[0] as PaymentLinkRow) };
+    return { paymentLink: publicLink(rows[0]) };
   }
 
   @Post(":id/verify")
   async verify(@Param("id") id: string, @Body() dto: VerifyPaymentDto) {
     if (!/^[0-9a-fA-F-]{36}$/.test(id)) throw new NotFoundException("Payment link not found");
-    const links = await this.database.sqlClient`SELECT * FROM payment_links WHERE id = ${id}::uuid LIMIT 1`;
+    const links = await this.database.sqlClient`SELECT * FROM payment_links WHERE id = ${id}::uuid LIMIT 1` as unknown as PaymentLinkRow[];
     if (!links.length) throw new NotFoundException("Payment link not found");
-    const link = links[0] as PaymentLinkRow;
+    const link = links[0];
     if (link.status === "PAID") {
       if (link.transaction_hash?.toLowerCase() === dto.transactionHash.toLowerCase()) return { paymentLink: publicLink(link), alreadyVerified: true };
       throw new ConflictException("This payment link has already been paid");
@@ -168,13 +168,13 @@ export class PaymentLinksController {
         WHERE id = ${id}::uuid AND status = 'PENDING'
           AND (expires_at IS NULL OR expires_at > NOW()) AND transaction_hash IS NULL
         RETURNING *
-      `;
-      if (updated.length) return { paymentLink: publicLink(updated[0] as PaymentLinkRow), verified: true };
+      ` as unknown as PaymentLinkRow[];
+      if (updated.length) return { paymentLink: publicLink(updated[0]), verified: true };
     } catch {
       throw new ConflictException("This Stellar transaction may already be claimed by another payment link");
     }
-    const latest = await this.database.sqlClient`SELECT * FROM payment_links WHERE id = ${id}::uuid LIMIT 1`;
-    const latestLink = latest[0] as PaymentLinkRow | undefined;
+    const latest = await this.database.sqlClient`SELECT * FROM payment_links WHERE id = ${id}::uuid LIMIT 1` as unknown as PaymentLinkRow[];
+    const latestLink = latest[0];
     if (latestLink?.status === "PAID" && latestLink.transaction_hash?.toLowerCase() === dto.transactionHash.toLowerCase()) {
       return { paymentLink: publicLink(latestLink), alreadyVerified: true };
     }
