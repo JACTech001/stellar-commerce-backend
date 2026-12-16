@@ -1,87 +1,37 @@
-# Payment API contract (initial design)
+# Payment API contract
 
-This document defines the first direct-payment API boundary. It is a design contract, not an implementation claim. Endpoints remain unavailable until the database, validation, Stellar verification, and tests are implemented.
+This document describes the implemented first release of direct Stellar payment links. Soroban escrow remains a separate on-chain product and is not represented by a normal payment-link status.
 
-## Scope
+## Endpoints
 
-The first release supports **direct Stellar payments**. Soroban escrow is a separate feature and must not be represented by a normal payment-link status. The initial network is Stellar Testnet. Asset support is identified by code and issuer; do not assume every payment uses USDC.
+- POST /api/v1/payment-links — authenticated merchant creates a link.
+- GET /api/v1/payment-links — authenticated merchant lists only their own links.
+- GET /api/v1/payment-links/:id — customer retrieves public checkout details.
+- POST /api/v1/payment-links/:id/verify — customer submits a transaction hash for independent backend verification.
 
-## Resource: payment link
+Merchant endpoints require Authorization: Bearer sc_live_.... The server resolves merchant identity and destination Stellar address from the hashed API key record. The client cannot supply a merchant ID or destination address.
 
-Proposed lifecycle:
+## Create request
 
-- `PENDING`: created and awaiting a customer transaction.
-- `PAID`: backend independently verified the exact expected payment on the configured network.
-- `EXPIRED`: expiry passed without a verified payment.
-- `CANCELLED`: merchant cancelled before a payment was verified.
+- amount: positive decimal string, up to seven fractional digits.
+- assetCode: Stellar asset code.
+- assetIssuer: required for issued assets and omitted for native XLM.
+- description: optional, up to 500 characters.
+- expiresAt: optional ISO-8601 timestamp, no more than 30 days ahead.
 
-A submitted transaction hash is only a verification request. It is never sufficient evidence to mark a link paid.
+The server generates the public identifier and stores the merchant identity and destination.
 
-### Create
+## Verification
 
-`POST /api/v1/payment-links`
+The transaction hash is a verification request, not proof of payment. The backend queries the Horizon endpoint configured for the link's stored network and requires a successful transaction with a payment operation matching the exact destination, asset code, issuer, and amount. A conditional status update and unique transaction-hash index protect against duplicate claims and concurrent requests.
 
-Request fields:
+## Remaining production hardening
 
-- `amount`: positive decimal string, never a JavaScript floating-point number.
-- `assetCode`: Stellar asset code.
-- `assetIssuer`: issuer public key; required for issued assets. Native XLM is represented explicitly.
-- `merchantAddress`: merchant Stellar public key.
-- `description`: optional human-readable payment description.
-- `expiresAt`: optional ISO-8601 timestamp; server validates allowed range.
+- Add rate limits and abuse controls to public lookup and verification endpoints.
+- Add database-backed integration tests for ownership isolation, transaction replay, and expiry/verification races.
+- Add explicit network-passphrase verification and a documented supported-asset policy.
+- Add a merchant key rotation/revocation endpoint and audit trail.
+- Add idempotency keys and merchant webhooks.
+- Obtain independent security review before handling production funds.
 
-The server generates an opaque, unguessable public identifier. The API must not accept or store private keys, secret seeds, or recovery phrases.
-
-### Retrieve
-
-`GET /api/v1/payment-links/:id`
-
-Returns the public payment-link details and current server-calculated status. It must not expose internal database identifiers, credentials, or sensitive merchant account metadata.
-
-### Verify a submitted transaction
-
-`POST /api/v1/payment-links/:id/verify`
-
-Request:
-
-- `transactionHash`: Stellar transaction hash.
-
-The backend must query the configured Stellar network itself and verify all of the following before transitioning to `PAID`:
-
-1. The transaction exists and has successful final network status.
-2. The transaction belongs to the configured network/passphrase.
-3. A payment operation transfers the exact expected asset and amount to the expected merchant address.
-4. The transaction has not already been claimed by another payment link.
-5. The payment link is still eligible for payment under its expiry/cancellation rules.
-
-The verifier must handle transaction lookup failures, pending/unknown results, failed transactions, wrong asset, wrong destination, wrong amount, and duplicate hashes distinctly. Do not treat a Horizon/RPC timeout as a failed payment; return a retryable verification state.
-
-## Persistence and concurrency
-
-Database persistence is required before these endpoints can be considered usable. Minimum records:
-
-- Payment link: public ID, merchant address, asset identity, exact amount string/validated decimal representation, description, status, expiry, timestamps.
-- Verification attempt: payment link reference, transaction hash, result category, network, timestamps.
-- Unique transaction-hash constraint for successfully claimed payments.
-
-Status transitions must be performed transactionally. Concurrent verification requests for the same transaction or link must not create duplicate successful payments. The database is an application record; Stellar remains the source of truth for on-chain execution.
-
-## Security and operational requirements
-
-- Validate all request bodies with DTOs and reject unknown fields.
-- Apply rate limits to public lookup and verification routes before public launch.
-- Avoid leaking whether arbitrary payment-link IDs exist where practical.
-- Log request correlation IDs and verification outcomes, but never secrets.
-- Use idempotency for link creation and verification submission.
-- Configure network endpoints and network passphrase on the server; never accept a client-selected network for verification.
-- Keep direct payments and escrow APIs, records, and state machines separate.
-
-## Open decisions before implementation
-
-1. Merchant authentication and authorization model.
-2. Supported asset allowlist and asset precision policy.
-3. Maximum payment-link lifetime and cancellation behavior after a transaction is submitted but before verification completes.
-4. Whether merchant notifications/webhooks are in the first release.
-5. Database provider and migration tooling.
-
-No production payment guarantee, automatic refund, dispute handling, or escrow protection is implied by this contract.
+A Horizon timeout is treated as retryable service unavailability, not as a failed payment. The backend does not sign transactions or hold wallet secrets.
