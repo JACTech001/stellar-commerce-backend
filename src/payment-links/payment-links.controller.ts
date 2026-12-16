@@ -10,10 +10,13 @@ import {
   Body,
   ServiceUnavailableException,
   UnprocessableEntityException,
+  Req,
+  UseGuards,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { CreatePaymentLinkDto } from "./dto/create-payment-link.dto";
 import { VerifyPaymentDto } from "./dto/verify-payment.dto";
+import { MerchantApiKeyGuard, MerchantRequest } from "../auth/merchant-api-key.guard";
 
 type PaymentLinkRow = {
   id: string;
@@ -71,8 +74,24 @@ function publicLink(row: PaymentLinkRow) {
 export class PaymentLinksController {
   constructor(private readonly database: DatabaseService) {}
 
+  @Get()
+  @UseGuards(MerchantApiKeyGuard)
+  async list(@Req() request: MerchantRequest) {
+    await this.database.sqlClient`
+      UPDATE payment_links SET status = 'EXPIRED', updated_at = NOW()
+      WHERE merchant_id = ${request.merchant.id}::uuid AND status = 'PENDING'
+        AND expires_at IS NOT NULL AND expires_at <= NOW()
+    `;
+    const rows = await this.database.sqlClient`
+      SELECT * FROM payment_links WHERE merchant_id = ${request.merchant.id}::uuid
+      ORDER BY created_at DESC LIMIT 100
+    ` as unknown as PaymentLinkRow[];
+    return { paymentLinks: rows.map(publicLink) };
+  }
+
   @Post()
-  async create(@Body() dto: CreatePaymentLinkDto) {
+  @UseGuards(MerchantApiKeyGuard)
+  async create(@Body() dto: CreatePaymentLinkDto, @Req() request: MerchantRequest) {
     const amount = normalizedAmount(dto.amount);
     if (amount === "0") throw new BadRequestException("amount must be greater than zero");
     if (dto.assetCode === "XLM" && dto.assetIssuer) {
@@ -94,8 +113,8 @@ export class PaymentLinksController {
     }
 
     const rows = await this.database.sqlClient`
-      INSERT INTO payment_links (amount, asset_code, asset_issuer, merchant_address, description, network, expires_at)
-      VALUES (${amount}, ${dto.assetCode}, ${dto.assetIssuer ?? null}, ${dto.merchantAddress}, ${dto.description ?? null}, ${network}, ${dto.expiresAt ? new Date(dto.expiresAt) : null})
+      INSERT INTO payment_links (merchant_id, amount, asset_code, asset_issuer, merchant_address, description, network, expires_at)
+      VALUES (${request.merchant.id}::uuid, ${amount}, ${dto.assetCode}, ${dto.assetIssuer ?? null}, ${request.merchant.stellarAddress}, ${dto.description ?? null}, ${network}, ${dto.expiresAt ? new Date(dto.expiresAt) : null})
       RETURNING *
     ` as unknown as PaymentLinkRow[];
     return { paymentLink: publicLink(rows[0]) };
