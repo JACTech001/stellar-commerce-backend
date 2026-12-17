@@ -14,10 +14,6 @@ export class CreatePaymentLinkDto {
   @Matches(/^G[A-Z2-7]{55}$/)
   assetIssuer?: string | null;
 
-  @IsString()
-  @Matches(/^G[A-Z2-7]{55}$/)
-  merchantAddress!: string;
-
   @IsOptional()
   @IsString()
   @MaxLength(500)
