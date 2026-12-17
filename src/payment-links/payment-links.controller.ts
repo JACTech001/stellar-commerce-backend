@@ -17,6 +17,7 @@ import { DatabaseService } from "../database/database.service";
 import { CreatePaymentLinkDto } from "./dto/create-payment-link.dto";
 import { VerifyPaymentDto } from "./dto/verify-payment.dto";
 import { MerchantApiKeyGuard, MerchantRequest } from "../auth/merchant-api-key.guard";
+import { PublicPaymentRateLimitGuard } from "../auth/public-payment-rate-limit.guard";
 
 type PaymentLinkRow = {
   id: string;
@@ -121,6 +122,7 @@ export class PaymentLinksController {
   }
 
   @Get(":id")
+  @UseGuards(PublicPaymentRateLimitGuard)
   async get(@Param("id") id: string) {
     if (!/^[0-9a-fA-F-]{36}$/.test(id)) throw new NotFoundException("Payment link not found");
     await this.database.sqlClient`
@@ -133,6 +135,7 @@ export class PaymentLinksController {
   }
 
   @Post(":id/verify")
+  @UseGuards(PublicPaymentRateLimitGuard)
   async verify(@Param("id") id: string, @Body() dto: VerifyPaymentDto) {
     if (!/^[0-9a-fA-F-]{36}$/.test(id)) throw new NotFoundException("Payment link not found");
     const links = await this.database.sqlClient`SELECT * FROM payment_links WHERE id = ${id}::uuid LIMIT 1` as unknown as PaymentLinkRow[];
